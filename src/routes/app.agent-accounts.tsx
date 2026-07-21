@@ -337,9 +337,6 @@ type PrintArgs = {
   netMap: Map<string, { currency?: string | null }>;
 };
 
-function esc(v: unknown) {
-  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
-}
 
 async function printAgentReport(a: PrintArgs) {
   const { exportToPDF } = await import("@/lib/dashboard-export");
