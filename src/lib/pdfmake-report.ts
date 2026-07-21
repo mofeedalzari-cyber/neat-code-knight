@@ -15,48 +15,22 @@ const RTL_EMBED = "\u202B";
 const POP_DIRECTIONAL = "\u202C";
 const ARABIC_WORD = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+/;
 
-function reverseArabicWordOrder(value: string): string {
-  return value
-    .split(/(\n)/)
-    .map((line) => {
-      if (line === "\n" || !ARABIC_CHAR.test(line)) return line;
-      const tokens = line.match(/\S+|\s+/g) ?? [line];
-      const words = tokens.filter((token) => /\S/.test(token));
-      if (words.filter((word) => ARABIC_WORD.test(word)).length <= 1) return line;
-
-      let wordIndex = words.length - 1;
-      const reversedTokens = tokens
-        .map((token) => {
-          if (/\s/.test(token)) return token;
-          return words[wordIndex--] ?? token;
-        });
-
-      // pdfmake visually compresses/overlaps normal Arabic spaces after bidi
-      // compensation. A double space in the source renders as a normal readable
-      // word gap in the final PDF without altering the actual Arabic letters.
-      return reversedTokens
-        .map((token, index) => {
-          if (!/\s/.test(token)) return token;
-          const prev = reversedTokens[index - 1] ?? "";
-          const next = reversedTokens[index + 1] ?? "";
-          return ARABIC_WORD.test(prev) && ARABIC_WORD.test(next) ? "  " : token;
-        })
-        .join("");
-    })
-    .join("");
-}
-
 /**
- * Keep Arabic letters inside each word in normal order, but reverse whole-word
- * order to counter pdfmake's visual reversal in generated PDFs.
+ * Wrap Arabic strings in RTL embedding marks so pdfmake's bidi engine keeps
+ * words in reading order. Previous versions of this helper reversed word order
+ * manually to compensate for older pdfmake versions, but the current pdfmake
+ * (>=0.3) combined with `direction: "rtl"` on each text node already handles
+ * Arabic bidi correctly — the manual reversal caused multi-word Arabic names
+ * (e.g. "الزري نت اللاسلكية", "ماجد بن يحيى الضيعاني") to appear reordered.
  */
 export function ar(input: string | number | null | undefined): string {
   if (input == null) return "";
   const value = String(input);
   return ARABIC_CHAR.test(value)
-    ? `${RTL_EMBED}${reverseArabicWordOrder(value)}${POP_DIRECTIONAL}`
+    ? `${RTL_EMBED}${value}${POP_DIRECTIONAL}`
     : value;
 }
+
 
 function rtlText(input: string | number | null | undefined): string {
   return ar(input);
