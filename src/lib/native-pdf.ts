@@ -36,6 +36,81 @@ function openPdfBlobInNewTab(blob: Blob, filename: string): boolean {
 }
 
 /**
+ * Open an HTML document for the user to preview / print — without going through
+ * html2pdf.js (which can freeze the app on large or oklch-styled pages).
+ * The HTML should include its own `window.print()` call to auto-open the dialog.
+ *
+ *  - Web: opens a blob URL in a new tab; the browser's native print dialog runs.
+ *  - Native (Capacitor): writes an .html file to Cache and opens the system
+ *    Share sheet so the user can print / preview / share via any installed app.
+ */
+export async function openHtmlForPrint(opts: {
+  html: string;
+  filename: string;
+  dialogTitle?: string;
+}): Promise<void> {
+  const { html, filename, dialogTitle } = opts;
+
+  if (!isNativeApp()) {
+    try {
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, "_blank");
+      if (!win) {
+        // Popup blocked — fall back to downloading the file.
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${safeFileName(filename)}.html`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      console.error("[openHtmlForPrint] web open failed:", err);
+      alert("تعذر فتح نافذة الطباعة");
+    }
+    return;
+  }
+
+  let Filesystem: any, Directory: any, Share: any;
+  try {
+    const [fsMod, shareMod] = await Promise.all([
+      import("@capacitor/filesystem"),
+      import("@capacitor/share"),
+    ]);
+    Filesystem = (fsMod as any).Filesystem;
+    Directory = (fsMod as any).Directory;
+    Share = (shareMod as any).Share;
+  } catch (err) {
+    console.error("[openHtmlForPrint] plugin import failed:", err);
+    alert("تعذر تحميل مكونات المشاركة");
+    return;
+  }
+
+  const fileName = `${safeFileName(filename)}_${Date.now()}.html`;
+  try {
+    const written = await Filesystem.writeFile({
+      path: fileName,
+      data: html,
+      directory: Directory.Cache,
+      encoding: "utf8",
+    });
+    await Share.share({
+      title: dialogTitle || filename,
+      text: filename,
+      url: written.uri,
+      dialogTitle: dialogTitle || "فتح أو مشاركة الملف للطباعة",
+    });
+  } catch (shareErr: any) {
+    const msg = String(shareErr?.message || "");
+    if (msg.includes("cancel") || msg.includes("dismiss")) return;
+    console.error("[openHtmlForPrint] native failed:", shareErr);
+    alert("تعذر فتح نافذة الطباعة: " + msg.slice(0, 120));
+  }
+}
+
+/**
  * Render the given HTML string into a PDF Blob using html2pdf.js.
  * Renders inside an isolated iframe, preserving the report's own styles.
  */
