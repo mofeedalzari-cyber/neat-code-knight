@@ -11,26 +11,21 @@ import type { TDocumentDefinitions, TFontDictionary } from "pdfmake/interfaces";
 // -----------------------------------------------------------------------------
 
 const ARABIC_CHAR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
-const RTL_EMBED = "\u202B";
-const POP_DIRECTIONAL = "\u202C";
-const ARABIC_WORD = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+/;
 
 /**
- * Wrap Arabic strings in RTL embedding marks so pdfmake's bidi engine keeps
- * words in reading order. Previous versions of this helper reversed word order
- * manually to compensate for older pdfmake versions, but the current pdfmake
- * (>=0.3) combined with `direction: "rtl"` on each text node already handles
- * Arabic bidi correctly — the manual reversal caused multi-word Arabic names
- * (e.g. "الزري نت اللاسلكية", "ماجد بن يحيى الضيعاني") to appear reordered.
+ * pdfmake in this build renders Arabic tokens in left-to-right order even
+ * with `direction: "rtl"` set on the text node. We reverse whitespace-
+ * separated tokens so the final output reads right-to-left, while leaving
+ * the characters inside each token untouched (reversing characters would
+ * break Arabic letter shaping/joining).
  */
 export function ar(input: string | number | null | undefined): string {
   if (input == null) return "";
   const value = String(input);
-  return ARABIC_CHAR.test(value)
-    ? `${RTL_EMBED}${value}${POP_DIRECTIONAL}`
-    : value;
+  if (!ARABIC_CHAR.test(value)) return value;
+  const parts = value.split(/(\s+)/);
+  return parts.reverse().join("");
 }
-
 
 function rtlText(input: string | number | null | undefined): string {
   return ar(input);
